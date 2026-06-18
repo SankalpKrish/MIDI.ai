@@ -18,6 +18,13 @@ def _resolve_inputs(input_arg: str) -> list[str]:
             files.extend(str(f) for f in p.glob(ext.upper()))
         if not files:
             raise FileNotFoundError(f"No audio files found in directory: {input_arg}")
+        files = sorted(set(files))
+        mp3_count = sum(1 for f in files if f.lower().endswith('.mp3'))
+        if mp3_count > 1:
+            raise ValueError(
+                f"Multiple MP3 files found in '{input_arg}'. "
+                f"Please specify a single audio file directly."
+            )
         files.sort()
         return files
     if p.is_file():
@@ -29,7 +36,7 @@ def _resolve_inputs(input_arg: str) -> list[str]:
 
 def main():
     parser = argparse.ArgumentParser(description="Audio Analysis Pipeline")
-    parser.add_argument("input", help="Path to audio file, directory, or glob pattern")
+    parser.add_argument("input", nargs="?", default="input", help="Path to audio file, directory, or glob pattern (default: input/)")
     parser.add_argument("--output_dir", default="output", help="Directory to save output files")
     parser.add_argument("--verbose", "-v", action="store_true", help="Enable debug logging")
     parser.add_argument("--no-cache", action="store_true", help="Skip stem cache")

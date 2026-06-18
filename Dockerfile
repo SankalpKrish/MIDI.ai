@@ -14,8 +14,9 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 RUN python -c "\
-from demucs.pretrained import get_model; get_model('htdemucs'); \
-import tensorflow_hub; tensorflow_hub.load('https://tfhub.dev/google/yamnet/1'); \
+from demucs.pretrained import get_model; get_model('htdemucs_ft'); \
+from ssondo import get_ssondo; get_ssondo(head='openmic'); \
+from adtof_pytorch import transcribe_to_midi; \
 "
 
 COPY . .

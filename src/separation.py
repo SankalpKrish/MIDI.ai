@@ -20,8 +20,8 @@ class StemSeparator:
         utils.patch_torchaudio()
         self.device = "cuda" if torch.cuda.is_available() else "cpu"
         self.use_cache = use_cache
-        logger.info("Loading Demucs (htdemucs) on %s...", self.device)
-        self.model = get_model("htdemucs")
+        logger.info("Loading Demucs (htdemucs_ft) on %s...", self.device)
+        self.model = get_model("htdemucs_ft")
         self.model.to(self.device)
         self.model.eval()
 
