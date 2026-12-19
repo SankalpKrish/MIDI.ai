@@ -11,7 +11,7 @@ dependencies = [
     "demucs>=4.0,<5.0",
     "librosa>=0.10,<1.0",
     "basic-pitch>=0.3,<1.0",
-    "tensorflow>=2.13,<2.22",
+    "tensorflow>=2.13,<2.15.1",
     "adtof-pytorch @ https://github.com/xavriley/ADTOF-pytorch/archive/main.zip",
     "ssondo>=0.3",
     "numpy>=1.24,<2.0",
@@ -21,6 +21,8 @@ dependencies = [
     "torch>=2.0,<3.0",
     "torchaudio>=2.0,<3.0",
     "pretty_midi>=0.2,<1.0",
+    "torchcrepe>=0.0.20,<1.0",
+    "piano-transcription-inference>=0.0.4,<1.0",
 ]
 
 [project.scripts]

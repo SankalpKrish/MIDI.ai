@@ -16,7 +16,7 @@ The system breaks Automatic Music Transcription (AMT) into specialized sub-tasks
 
 ### 1. Source Separation (Demucs)
 
-Input audio is separated into **Drums, Bass, Vocals, Other** using Hybrid Transformer Demucs (v4). The model is loaded once per pipeline instance (not per file), and separated stems are cached via SHA256 content hash so re-processing skips re-separation.
+Input audio is separated into **Drums, Bass, Vocals, Other** using Hybrid Transformer Demucs (v4) with the `htdemucs_ft` fine-tuned model. The model is loaded once per pipeline instance (not per file), and separated stems are cached via SHA256 content hash so re-processing skips re-separation.
 
 ### 2. Music Information Retrieval (Librosa)
 
@@ -28,24 +28,31 @@ Input audio is separated into **Drums, Bass, Vocals, Other** using Hybrid Transf
 
 - **Bass stem** → Electric Bass (pick) — GM 34
 - **Vocals stem** → Choir Aahs — GM 52
-- **Other stem** → Classified by YAMNet (TF-Hub) with longest-match GM mapping
+- **Other stem** → Classified by S-SONDO (OpenMIC head, 20 instrument classes)
 - **Drums** → Routed to MIDI percussion channel (channel 10)
 
-YAMNet class map is bundled in-repo (`src/data/yamnet_class_map.csv`); no runtime network fetch.
+S-SONDO replaces the previous YAMNet classifier, providing 20 purpose-built instrument classes (accordion, banjo, bass, cello, clarinet, cymbals, drums, flute, guitar, mallet_percussion, mandolin, organ, piano, saxophone, synthesizer, trombone, trumpet, ukulele, violin, voice) with a lightweight PyTorch model.
 
-### 4. Transcription (Basic Pitch)
+### 4. Transcription
 
-All stems are transcribed in a single batched `predict_and_save` call. Basic Pitch is lazy-imported at call time to avoid forcing TF graph construction at module load.
+Two transcription engines run in parallel on their respective stems:
+
+- **Pitched stems** (bass, vocals, other) — Basic Pitch (batched `predict_and_save`)
+- **Drums** — ADTOF (dedicated drum transcription with proper GM percussion mapping)
+
+Basic Pitch and ADTOF are lazy-imported at call time to avoid forcing model graph construction at module load.
 
 ### 5. Post-Processing
 
-- **Quantization**: Notes snapped to a 1/16th note grid (after quantization, zero-length notes removed)
+- **Quantization**: Notes snapped to a 1/16th note grid; minimum-duration filter removes sub-16th artifacts
 - **Ghost-note filter**: Applied post-quantization to avoid creating zero-duration artifacts
+- **Note overlap resolution**: Per-pitch start-time shifting prevents overlapping notes
+- **Velocity refinement**: RMS-based dynamics (per-stem audio envelope → MIDI velocity 1–127)
 - **Program Assignment**: GM programs assigned per stem based on classification
 
 ### 6. Merge
 
-All per-stem MIDI files are merged into a single multi-track `.mid` file with correct BPM, program numbers, and drum channel assignment.
+All per-stem MIDI files are merged into a single multi-track `.mid` file with correct BPM, program numbers, drum channel assignment, trailing silence trim, and named tracks.
 
 ## Output
 
@@ -67,13 +74,13 @@ output/<input_name>/
 
 ## Architecture
 
-- `audio_pipeline.py` — CLI entry point (single file, directory, or glob)
+- `audio_pipeline.py` — CLI entry point (defaults to `input/` directory, single-MP3 guard)
 - `src/pipeline.py` — Orchestrator; error-handled per-stage execution
-- `src/separation.py` — Demucs inference + stem caching
+- `src/separation.py` — Demucs inference (htdemucs_ft) + stem caching
 - `src/analysis.py` — BPM, key, tuning estimation
-- `src/identification.py` — YAMNet instrument classifier + GM mapping
-- `src/transcription.py` — Basic Pitch transcription + post-processing
-- `src/postprocessing.py` — Quantization, ghost-note removal, merge
+- `src/identification.py` — S-SONDO instrument classifier + GM mapping
+- `src/transcription.py` — Basic Pitch (pitched) + ADTOF (drums) transcription
+- `src/postprocessing.py` — Quantization, overlap resolution, velocity refinement, merge
 - `src/config.py` — Centralized `Config` dataclass
 - `src/exceptions.py` — Custom exception hierarchy + `StageResult`
 - `src/logging_config.py` — Logging setup (stderr); JSON output on stdout
@@ -94,11 +101,15 @@ Or install as a package:
 pip install -e .
 ```
 
-A GPU with CUDA support is recommended for TensorFlow and PyTorch components.
+Python 3.10–3.11 recommended for TensorFlow compatibility. A GPU with CUDA support is recommended for PyTorch components.
 
 ## Usage
 
 ```bash
+# Default — reads from input/ directory
+python audio_pipeline.py
+
+# Explicit file or directory
 python audio_pipeline.py <input> [--output_dir OUTPUT] [--verbose] [--no-cache]
 ```
 
@@ -106,10 +117,15 @@ python audio_pipeline.py <input> [--output_dir OUTPUT] [--verbose] [--no-cache]
 
 | Argument | Description |
 |----------|-------------|
-| `input` | Path to audio file, directory of audio files, or glob pattern |
+| `input` | Path to audio file, directory, or glob pattern (default: `input/`) |
 | `--output_dir` | Output directory (default: `output/`) |
 | `--verbose`, `-v` | Enable debug logging |
 | `--no-cache` | Skip stem cache (re-run Demucs) |
+
+**Notes:**
+- Default mode reads from `input/`. Place a single audio file there before running.
+- Directories with more than one MP3 file will error — specify a single file directly.
+- Audio library files live in `library/` and must be copied to `input/` before processing.
 
 **Examples:**
 
